@@ -38,8 +38,12 @@ function main() {
   if (!existsSync(gameSrc)) throw new Error(`game/ not found under ${repoRoot}`);
   if (!existsSync(shotsSrc)) throw new Error(`screenshots/ not found under ${repoRoot}`);
 
-  rmSync(outDir, { recursive: true, force: true });
-  mkdirSync(outDir, { recursive: true });
+  // Clear only the CONTENTS of outDir, never outDir itself: in the grader
+  // /output is a root-owned mount point that cannot be removed (EACCES).
+  if (!existsSync(outDir)) mkdirSync(outDir, { recursive: true });
+  for (const name of readdirSync(outDir)) {
+    rmSync(join(outDir, name), { recursive: true, force: true });
+  }
   copyTree(gameSrc, join(outDir, 'game'));
   copyTree(shotsSrc, join(outDir, 'screenshots'));
 
