@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kestrel Drift — Survey of the Virelia Reach</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #04060d; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #dfe8f5; }
+  #game { display: block; width: 100vw; height: 100vh; }
+  .hidden { display: none !important; }
+
+  /* Top resource bar */
+  #hud { position: fixed; top: 0; left: 0; right: 0; height: 44px;
+    display: flex; align-items: center; gap: 18px; padding: 0 16px;
+    background: rgba(4, 8, 16, 0.82); border-bottom: 1px solid rgba(255, 217, 122, 0.25);
+    font-size: 14px; z-index: 5; }
+  #hud .brand { color: #ffd97a; font-weight: 700; letter-spacing: 1px; }
+  #hud .stat b { color: #fff; font-weight: 700; }
+  #hud .stat .lbl { color: #8fa0b8; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; margin-right: 4px; }
+  .barwrap { display: inline-block; width: 90px; height: 8px; background: rgba(255,255,255,0.12);
+    border-radius: 4px; vertical-align: middle; margin-left: 6px; overflow: hidden; }
+  .bar { display: block; height: 100%; background: #57b6ff; border-radius: 4px; }
+  .bar.low { background: #ff5a4d; }
+  #hud-time.warn { color: #ff5a4d; font-weight: 700; }
+
+  /* Expedition log, right side */
+  #log { position: fixed; top: 56px; right: 12px; width: 340px; max-height: 300px;
+    overflow: hidden; background: rgba(4, 8, 16, 0.72); border: 1px solid rgba(255, 217, 122, 0.2);
+    border-radius: 8px; padding: 10px 12px; font-size: 12.5px; line-height: 1.5; z-index: 5; }
+  #log::before { content: "EXPEDITION LOG"; display: block; color: #ffd97a; font-size: 11px;
+    font-weight: 700; letter-spacing: 2px; margin-bottom: 6px; }
+  #log .lt { color: #8fa0b8; }
+
+  /* Trade panel, bottom-left */
+  #trade-panel { position: fixed; left: 12px; bottom: 44px; width: 300px;
+    background: rgba(4, 8, 16, 0.88); border: 1px solid rgba(255, 217, 122, 0.4);
+    border-radius: 8px; padding: 10px 12px; font-size: 13px; z-index: 5; }
+  #trade-panel .thead { color: #ffd97a; font-weight: 700; letter-spacing: 1px; font-size: 12px; margin-bottom: 6px; }
+  #trade-panel .trow { display: flex; justify-content: space-between; padding: 2px 0; }
+  #trade-panel .trow.dim { color: #8fa0b8; }
+  #trade-panel .tbtn { margin-top: 5px; padding: 4px 8px; background: rgba(255, 217, 122, 0.14);
+    border: 1px solid rgba(255, 217, 122, 0.35); border-radius: 5px; color: #ffe9a8; }
+
+  /* Bottom prompt line */
+  #prompt { position: fixed; left: 0; right: 0; bottom: 0; height: 32px; line-height: 32px;
+    text-align: center; font-size: 12.5px; color: #9fb0c8;
+    background: rgba(4, 8, 16, 0.82); border-top: 1px solid rgba(255, 217, 122, 0.18); z-index: 5; }
+
+  /* Title + game-over overlays */
+  .overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: rgba(3, 5, 10, 0.45); z-index: 10; }
+  .card { width: 560px; max-width: 92vw; background: rgba(5, 9, 18, 0.92);
+    border: 1px solid rgba(255, 217, 122, 0.45); border-radius: 12px; padding: 28px 32px; text-align: center; }
+  .card h1 { color: #ffd97a; font-size: 34px; letter-spacing: 3px; margin-bottom: 4px; }
+  .card h2 { color: #9fd0ff; font-size: 15px; font-weight: 600; letter-spacing: 2px; margin-bottom: 14px; }
+  .card p { font-size: 14px; line-height: 1.6; color: #c8d4e8; margin-bottom: 10px; }
+  .card .keys { font-size: 12.5px; color: #8fa0b8; margin-bottom: 18px; line-height: 1.7; }
+  .card button { font: inherit; font-size: 15px; font-weight: 700; letter-spacing: 1px;
+    color: #1a1206; background: #ffd97a; border: none; border-radius: 8px;
+    padding: 12px 28px; cursor: pointer; }
+  .card button:hover { background: #ffe1a0; }
+  #over-score { color: #ffd97a; font-weight: 700; }
+</style>
+</head>
+<body>
+<canvas id="game" width="1280" height="800"></canvas>
+
+<div id="hud">
+  <span class="brand">KESTREL DRIFT</span>
+  <span class="stat"><span class="lbl">Credits</span><b id="hud-credits">60¢</b></span>
+  <span class="stat"><span class="lbl">Fuel</span><b id="hud-fuel">100</b><span class="barwrap"><span class="bar" id="hud-fuel-bar" style="width:100%"></span></span></span>
+  <span class="stat"><span class="lbl">Hull</span><b id="hud-hull">100</b><span class="barwrap"><span class="bar" id="hud-hull-bar" style="width:100%"></span></span></span>
+  <span class="stat"><span class="lbl">Cargo</span><b id="hud-cargo">0/12</b></span>
+  <span class="stat"><span class="lbl">Charted</span><b id="hud-charted">0/10</b></span>
+  <span class="stat"><span class="lbl">Time</span><b id="hud-time">15:00</b></span>
+  <span class="stat"><span class="lbl">Speed</span><b id="hud-speed">0 u/s</b></span>
+</div>
+
+<div id="log"></div>
+<div id="trade-panel" class="hidden"></div>
+<div id="prompt">WASD thrust · E hold to scan · F hold to mine · Click to set waypoint · M map · P pause · U mute</div>
+
+<div id="title-screen" class="overlay">
+  <div class="card">
+    <h1>KESTREL DRIFT</h1>
+    <h2>SURVEY OF THE VIRELIA REACH</h2>
+    <p>You are the survey pilot of the KSV Kestrel. Chart all 7 worlds and 3 anomalies
+      of the Virelia Reach before the mothership sails — 15 minutes on the clock.</p>
+    <p>Scan worlds to chart them, mine their resources, sell the cargo at Hearthgate,
+      and watch your fuel: burn it, skim it at Mirell, or buy it back.</p>
+    <div class="keys">WASD / arrows — thrust &amp; steer &nbsp;·&nbsp; E hold — scan &nbsp;·&nbsp; F hold — mine<br>
+      Click — autopilot waypoint &nbsp;·&nbsp; M — sector map &nbsp;·&nbsp; P — pause &nbsp;·&nbsp; U — mute</div>
+    <button id="launch-btn">LAUNCH SURVEY</button>
+  </div>
+</div>
+
+<div id="over-screen" class="overlay hidden">
+  <div class="card">
+    <h1 id="over-title">SECTOR CHARTED</h1>
+    <h2 id="over-blurb"></h2>
+    <p id="over-score"></p>
+    <button id="again-btn">FLY AGAIN</button>
+  </div>
+</div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
